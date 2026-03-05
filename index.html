@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Port Opener</title>
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@300;500;700&display=swap" rel="stylesheet"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #080c10;
+      --surface:   #0d1117;
+      --border:    #1c2a38;
+      --accent:    #00e5ff;
+      --accent2:   #0066ff;
+      --text:      #c8d8e8;
+      --muted:     #3a5068;
+      --glow:      0 0 18px rgba(0,229,255,.35), 0 0 60px rgba(0,229,255,.10);
+      --glow-sm:   0 0 8px rgba(0,229,255,.4);
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Rajdhani', sans-serif;
+      overflow: hidden;
+    }
+
+    /* scanline overlay */
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background: repeating-linear-gradient(
+        to bottom,
+        transparent 0px,
+        transparent 3px,
+        rgba(0,0,0,.18) 3px,
+        rgba(0,0,0,.18) 4px
+      );
+      pointer-events: none;
+      z-index: 999;
+    }
+
+    /* animated grid background */
+    .grid-bg {
+      position: fixed; inset: 0;
+      background-image:
+        linear-gradient(rgba(0,229,255,.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,229,255,.04) 1px, transparent 1px);
+      background-size: 40px 40px;
+      animation: gridShift 20s linear infinite;
+    }
+    @keyframes gridShift {
+      from { background-position: 0 0; }
+      to   { background-position: 0 40px; }
+    }
+
+    /* corner brackets */
+    .bracket {
+      position: fixed;
+      width: 48px; height: 48px;
+      border-color: var(--muted);
+      border-style: solid;
+      opacity: .6;
+    }
+    .bracket.tl { top:20px; left:20px;  border-width: 2px 0 0 2px; }
+    .bracket.tr { top:20px; right:20px; border-width: 2px 2px 0 0; }
+    .bracket.bl { bottom:20px; left:20px;  border-width: 0 0 2px 2px; }
+    .bracket.br { bottom:20px; right:20px; border-width: 0 2px 2px 0; }
+
+    /* status bar */
+    .statusbar {
+      position: fixed; top: 0; left: 0; right: 0;
+      height: 32px;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 24px;
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 11px;
+      color: var(--muted);
+      border-bottom: 1px solid var(--border);
+      background: rgba(8,12,16,.8);
+      backdrop-filter: blur(6px);
+      z-index: 10;
+    }
+    .statusbar .dot {
+      display: inline-block;
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: var(--glow-sm);
+      margin-right: 6px;
+      animation: blink 2s ease-in-out infinite;
+    }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.2} }
+
+    /* center stage */
+    .stage {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      gap: 0;
+      position: relative;
+      z-index: 1;
+    }
+
+    .logo {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 11px;
+      letter-spacing: .25em;
+      color: var(--muted);
+      margin-bottom: 40px;
+      text-transform: uppercase;
+    }
+    .logo span { color: var(--accent); }
+
+    .title {
+      font-size: clamp(36px, 6vw, 72px);
+      font-weight: 700;
+      letter-spacing: -.01em;
+      line-height: 1;
+      margin-bottom: 8px;
+      background: linear-gradient(135deg, #fff 0%, var(--accent) 60%, var(--accent2) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .subtitle {
+      font-size: 13px;
+      letter-spacing: .2em;
+      color: var(--muted);
+      text-transform: uppercase;
+      margin-bottom: 56px;
+      font-family: 'Share Tech Mono', monospace;
+    }
+
+    /* input card */
+    .card {
+      position: relative;
+      width: min(420px, 90vw);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 36px 32px 28px;
+      transition: border-color .3s;
+    }
+    .card.focused {
+      border-color: rgba(0,229,255,.4);
+      box-shadow: var(--glow);
+    }
+    .card::before, .card::after {
+      content: '';
+      position: absolute;
+      width: 10px; height: 10px;
+      border-color: var(--accent);
+      border-style: solid;
+      opacity: .6;
+    }
+    .card::before { top: -1px; left: -1px; border-width: 2px 0 0 2px; }
+    .card::after  { bottom: -1px; right: -1px; border-width: 0 2px 2px 0; }
+
+    .label {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 10px;
+      letter-spacing: .2em;
+      color: var(--muted);
+      text-transform: uppercase;
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .label::before {
+      content: '▶';
+      color: var(--accent);
+      font-size: 8px;
+    }
+
+    .input-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .prefix {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 13px;
+      color: var(--muted);
+      padding: 0 10px 0 14px;
+      pointer-events: none;
+      white-space: nowrap;
+      flex-shrink: 0;
+      background: rgba(0,229,255,.04);
+      height: 52px;
+      display: flex;
+      align-items: center;
+      border: 1px solid var(--border);
+      border-right: none;
+      border-radius: 2px 0 0 2px;
+    }
+
+    input[type="number"] {
+      flex: 1;
+      background: rgba(0,229,255,.03);
+      border: 1px solid var(--border);
+      border-left: none;
+      border-radius: 0 2px 2px 0;
+      color: var(--accent);
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 22px;
+      letter-spacing: .05em;
+      padding: 0 16px;
+      height: 52px;
+      outline: none;
+      width: 100%;
+      transition: background .2s, border-color .2s;
+      -moz-appearance: textfield;
+    }
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; }
+    input[type="number"]::placeholder {
+      color: var(--muted);
+      font-size: 16px;
+    }
+    input[type="number"]:focus {
+      background: rgba(0,229,255,.07);
+      border-color: rgba(0,229,255,.5);
+    }
+
+    .hint {
+      margin-top: 14px;
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 10px;
+      color: var(--muted);
+      text-align: right;
+      letter-spacing: .1em;
+    }
+    .hint kbd {
+      display: inline-block;
+      padding: 1px 6px;
+      border: 1px solid var(--muted);
+      border-radius: 2px;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 10px;
+    }
+
+    /* flash feedback */
+    .feedback {
+      margin-top: 20px;
+      height: 18px;
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 11px;
+      letter-spacing: .15em;
+      color: var(--accent);
+      text-align: center;
+      opacity: 0;
+      transition: opacity .2s;
+    }
+    .feedback.show { opacity: 1; }
+    .feedback.err  { color: #ff4466; }
+
+    /* recent list */
+    .recent {
+      margin-top: 8px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+      width: min(420px, 90vw);
+    }
+    .recent-label {
+      width: 100%;
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 10px;
+      color: var(--muted);
+      letter-spacing: .15em;
+      text-align: center;
+      margin-bottom: 4px;
+    }
+    .chip {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 11px;
+      color: var(--muted);
+      padding: 4px 10px;
+      border: 1px solid var(--border);
+      border-radius: 2px;
+      cursor: pointer;
+      transition: color .2s, border-color .2s, background .2s;
+      background: transparent;
+    }
+    .chip:hover {
+      color: var(--accent);
+      border-color: rgba(0,229,255,.4);
+      background: rgba(0,229,255,.05);
+    }
+
+    /* ripple on open */
+    .ripple {
+      position: fixed;
+      border-radius: 50%;
+      background: rgba(0,229,255,.12);
+      pointer-events: none;
+      transform: scale(0);
+      animation: rippleOut .6s ease-out forwards;
+      z-index: 5;
+    }
+    @keyframes rippleOut {
+      to { transform: scale(6); opacity: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="grid-bg"></div>
+  <div class="bracket tl"></div>
+  <div class="bracket tr"></div>
+  <div class="bracket bl"></div>
+  <div class="bracket br"></div>
+
+  <div class="statusbar">
+    <div><span class="dot"></span>SYSTEM ONLINE</div>
+    <div id="clock" style="font-family:'Share Tech Mono',monospace"></div>
+    <div>LOCAL HOST</div>
+  </div>
+
+  <div class="stage">
+    <div class="logo">NET// <span>PROBE</span> &mdash; v2.4.1</div>
+    <div class="title">PORT OPEN</div>
+    <div class="subtitle">localhost navigator</div>
+
+    <div class="card" id="card">
+      <div class="label">Target Port</div>
+      <div class="input-wrap">
+        <div class="prefix">localhost:</div>
+        <input
+          id="portInput"
+          type="number"
+          min="1" max="65535"
+          placeholder="8080"
+          autofocus
+          autocomplete="off"
+        />
+      </div>
+      <div class="hint">press <kbd>↵ Enter</kbd> to open</div>
+    </div>
+
+    <div class="feedback" id="feedback"></div>
+    <div class="recent" id="recent" style="display:none">
+      <div class="recent-label">— recent —</div>
+    </div>
+  </div>
+
+  <script>
+    // Clock
+    const clockEl = document.getElementById('clock');
+    function tick() {
+      const now = new Date();
+      clockEl.textContent = now.toTimeString().slice(0,8);
+    }
+    tick(); setInterval(tick, 1000);
+
+    // Recent ports (in-memory only)
+    const recentPorts = [];
+    const MAX_RECENT = 6;
+
+    const input    = document.getElementById('portInput');
+    const card     = document.getElementById('card');
+    const feedback = document.getElementById('feedback');
+    const recentEl = document.getElementById('recent');
+
+    input.addEventListener('focus',  () => card.classList.add('focused'));
+    input.addEventListener('blur',   () => card.classList.remove('focused'));
+
+    input.addEventListener('keydown', e => {
+      if (e.key === 'Enter') openPort();
+    });
+
+    function showFeedback(msg, isErr = false) {
+      feedback.textContent = msg;
+      feedback.classList.remove('show', 'err');
+      void feedback.offsetWidth; // reflow
+      feedback.classList.add('show');
+      if (isErr) feedback.classList.add('err');
+      clearTimeout(feedback._t);
+      feedback._t = setTimeout(() => feedback.classList.remove('show'), 2800);
+    }
+
+    function spawnRipple() {
+      const r = document.createElement('div');
+      r.className = 'ripple';
+      const s = Math.max(window.innerWidth, window.innerHeight) * .4;
+      r.style.cssText = `width:${s}px;height:${s}px;left:${(window.innerWidth-s)/2}px;top:${(window.innerHeight-s)/2}px`;
+      document.body.appendChild(r);
+      setTimeout(() => r.remove(), 700);
+    }
+
+    function openPort() {
+      const raw = input.value.trim();
+      const port = parseInt(raw, 10);
+      if (!raw || isNaN(port) || port < 1 || port > 65535) {
+        showFeedback('⚠  INVALID PORT  [1–65535]', true);
+        input.focus();
+        return;
+      }
+      spawnRipple();
+      showFeedback(`► CONNECTING TO :${port}`);
+      addRecent(port);
+      setTimeout(() => {
+        window.open(`http://localhost:${port}`, '_blank');
+        input.value = '';
+        input.focus();
+      }, 200);
+    }
+
+    function addRecent(port) {
+      const idx = recentPorts.indexOf(port);
+      if (idx !== -1) recentPorts.splice(idx, 1);
+      recentPorts.unshift(port);
+      if (recentPorts.length > MAX_RECENT) recentPorts.pop();
+      renderRecent();
+    }
+
+    function renderRecent() {
+      if (!recentPorts.length) { recentEl.style.display = 'none'; return; }
+      recentEl.style.display = 'flex';
+      // remove old chips
+      recentEl.querySelectorAll('.chip').forEach(c => c.remove());
+      recentPorts.forEach(p => {
+        const chip = document.createElement('button');
+        chip.className = 'chip';
+        chip.textContent = `:${p}`;
+        chip.onclick = () => { input.value = p; openPort(); };
+        recentEl.appendChild(chip);
+      });
+    }
+  </script>
+</body>
+</html>
